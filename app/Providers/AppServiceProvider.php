@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Contracts\DisbursementGatewayInterface;
 use App\Contracts\WhatsAppGatewayInterface;
 use App\Models\CartItem;
 use App\Models\ModerationReport;
@@ -13,6 +14,8 @@ use App\Models\WithdrawalRequest;
 use App\Services\ConversationService;
 use App\Services\Gateways\FonnteWhatsAppGateway;
 use App\Services\Gateways\LogWhatsAppGateway;
+use App\Services\Gateways\MidtransIrisDisbursementGateway;
+use App\Services\Gateways\MockDisbursementGateway;
 use App\Services\NotificationService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
@@ -35,6 +38,15 @@ class AppServiceProvider extends ServiceProvider
             return $driver === 'fonnte'
                 ? $app->make(FonnteWhatsAppGateway::class)
                 : $app->make(LogWhatsAppGateway::class);
+        });
+
+        $this->app->bind(DisbursementGatewayInterface::class, function ($app): DisbursementGatewayInterface {
+            $driver = strtolower(trim((string) config('nexatrade.disbursement.driver', 'manual')));
+
+            return match ($driver) {
+                'midtrans_iris' => $app->make(MidtransIrisDisbursementGateway::class),
+                default => $app->make(MockDisbursementGateway::class),
+            };
         });
     }
 

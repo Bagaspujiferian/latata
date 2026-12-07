@@ -429,6 +429,31 @@ class EscrowLedgerService
         });
     }
 
+    /**
+     * Atomically refund a seller's held withdrawal balance when an automated bank/Iris disbursement fails or is rejected.
+     * Protected by both row-level wallet locking and unique reference_code idempotency (WD-REV-{$withdrawCode}).
+     */
+    public function refundReversedDisbursement(
+        int $userId,
+        float $amount,
+        string $withdrawCode,
+        string $reason = 'Disbursement gagal oleh bank/gateway',
+    ): WalletMutation {
+        return DB::transaction(function () use ($userId, $amount, $withdrawCode, $reason): WalletMutation {
+            return $this->mutateLockedWallet(
+                userId: $userId,
+                bucket: 'available',
+                direction: 'CREDIT',
+                amount: $amount,
+                mutationType: 'WITHDRAW_DISBURSEMENT_REVERSAL',
+                referenceCode: "WD-REV-{$withdrawCode}",
+                description: "Pengembalian otomatis disbursement gagal {$withdrawCode}: {$reason}",
+                orderId: null,
+                paymentInvoiceId: null,
+            );
+        });
+    }
+
     public function adminDemoTopup(
         int $userId,
         float $amount,

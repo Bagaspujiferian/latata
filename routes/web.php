@@ -12,6 +12,7 @@ use App\Http\Controllers\BankAccountController;
 use App\Http\Controllers\BuyerOrderController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\DemoAuthController;
+use App\Http\Controllers\DisbursementWebhookController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\InboxController;
 use App\Http\Controllers\MarketplaceController;
@@ -33,6 +34,10 @@ Route::get('/', [MarketplaceController::class, 'index'])->name('marketplace.inde
 Route::get('/p/{slug}', [MarketplaceController::class, 'show'])->name('marketplace.show');
 Route::get('/stores/{slug}', [StorefrontController::class, 'show'])->name('stores.show');
 Route::get('/toko/{slug}', [StorefrontController::class, 'show'])->name('stores.toko');
+
+// Inbound Auto-Disbursement Webhooks (CSRF-exempt in bootstrap/app.php, HMAC-SHA512 verified)
+Route::post('/webhooks/disbursement/iris', [DisbursementWebhookController::class, 'iris'])
+    ->name('webhooks.disbursement.iris');
 
 // Production Authentication (Login, Register, Logout & Self-Service Password Recovery)
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');

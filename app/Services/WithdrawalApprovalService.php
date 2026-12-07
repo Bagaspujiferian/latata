@@ -3,12 +3,14 @@
 namespace App\Services;
 
 use App\Enums\WithdrawalApprovalStage;
+use App\Jobs\DispatchWithdrawalDisbursementJob;
 use App\Models\User;
 use App\Models\WithdrawalApproval;
 use App\Models\WithdrawalRequest;
 use App\Security\AdminPermissionMatrix;
 use DomainException;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class WithdrawalApprovalService
@@ -62,25 +64,15 @@ class WithdrawalApprovalService
                         'created_at' => $now,
                     ]);
 
-                    $withdrawal->update([
-                        'status' => 'APPROVED_PAID',
-                        'processed_by' => $admin->id,
-                        'processed_at' => $now,
-                    ]);
-
-                    $this->auditService->recordAudit(
-                        adminId: (int) $admin->id,
-                        action: 'WITHDRAWAL_APPROVED_SINGLE',
-                        entityType: 'withdrawal_request',
-                        entityId: (int) $withdrawal->id,
-                        before: ['status' => 'PENDING'],
-                        after: ['status' => 'APPROVED_PAID', 'stage' => 'maker', 'amount' => $amount],
-                        notes: "Penarikan {$withdrawal->withdraw_code} disetujui (Single-Stage < Rp ".number_format($threshold, 0, ',', '.').').',
+                    return $this->finalizeApprovedWithdrawal(
+                        withdrawal: $withdrawal,
+                        admin: $admin,
+                        now: $now,
+                        auditAction: 'WITHDRAWAL_APPROVED_SINGLE',
+                        beforeAudit: ['status' => 'PENDING'],
+                        afterExtra: ['stage' => 'maker', 'amount' => $amount],
+                        auditNote: "Penarikan {$withdrawal->withdraw_code} disetujui (Single-Stage < Rp ".number_format($threshold, 0, ',', '.').').',
                     );
-
-                    $this->dispatchApprovedNotificationAfterCommit($withdrawal);
-
-                    return $withdrawal->refresh()->load(['approvals.admin', 'processor']);
                 }
 
                 // Dual-Approval Stage 1 (Maker) -> transitions PENDING to MAKER_APPROVED
@@ -136,25 +128,15 @@ class WithdrawalApprovalService
                     'created_at' => $now,
                 ]);
 
-                $withdrawal->update([
-                    'status' => 'APPROVED_PAID',
-                    'processed_by' => $admin->id,
-                    'processed_at' => $now,
-                ]);
-
-                $this->auditService->recordAudit(
-                    adminId: (int) $admin->id,
-                    action: 'WITHDRAWAL_CHECKER_APPROVED',
-                    entityType: 'withdrawal_request',
-                    entityId: (int) $withdrawal->id,
-                    before: ['status' => 'MAKER_APPROVED', 'maker_admin_id' => $makerAdminId],
-                    after: ['status' => 'APPROVED_PAID', 'checker_admin_id' => $admin->id, 'amount' => $amount],
-                    notes: "Penarikan {$withdrawal->withdraw_code} disetujui Final Tahap 2 (Checker) oleh {$admin->name}.",
+                return $this->finalizeApprovedWithdrawal(
+                    withdrawal: $withdrawal,
+                    admin: $admin,
+                    now: $now,
+                    auditAction: 'WITHDRAWAL_CHECKER_APPROVED',
+                    beforeAudit: ['status' => 'MAKER_APPROVED', 'maker_admin_id' => $makerAdminId],
+                    afterExtra: ['checker_admin_id' => $admin->id, 'amount' => $amount],
+                    auditNote: "Penarikan {$withdrawal->withdraw_code} disetujui Final Tahap 2 (Checker) oleh {$admin->name}.",
                 );
-
-                $this->dispatchApprovedNotificationAfterCommit($withdrawal);
-
-                return $withdrawal->refresh()->load(['approvals.admin', 'processor']);
             }
 
             throw new DomainException(
@@ -282,7 +264,80 @@ class WithdrawalApprovalService
         }
     }
 
-    private function dispatchApprovedNotificationAfterCommit(WithdrawalRequest $withdrawal): void
+    /**
+     * Finalize an approved withdrawal for either manual payout or asynchronous auto-disbursement.
+     *
+     * @param  array<string, mixed>  $beforeAudit
+     * @param  array<string, mixed>  $afterExtra
+     */
+    private function finalizeApprovedWithdrawal(
+        WithdrawalRequest $withdrawal,
+        User $admin,
+        Carbon $now,
+        string $auditAction,
+        array $beforeAudit,
+        array $afterExtra,
+        string $auditNote,
+    ): WithdrawalRequest {
+        $driver = strtolower(trim((string) config('nexatrade.disbursement.driver', 'manual')));
+        $isAutomated = $driver !== '' && $driver !== 'manual';
+
+        if ($isAutomated) {
+            $withdrawal->update([
+                'status' => 'APPROVED',
+                'processed_by' => $admin->id,
+                'processed_at' => $now,
+                'disbursement_driver' => $driver,
+                'disbursement_status' => 'QUEUED',
+                'disbursement_failure_reason' => null,
+            ]);
+
+            $this->auditService->recordAudit(
+                adminId: (int) $admin->id,
+                action: $auditAction,
+                entityType: 'withdrawal_request',
+                entityId: (int) $withdrawal->id,
+                before: $beforeAudit,
+                after: array_merge($afterExtra, [
+                    'status' => 'APPROVED',
+                    'disbursement_driver' => $driver,
+                    'disbursement_status' => 'QUEUED',
+                ]),
+                notes: "{$auditNote} Auto-disbursement [{$driver}] dijadwalkan.",
+            );
+
+            DispatchWithdrawalDisbursementJob::dispatch((int) $withdrawal->id)->afterCommit();
+            $this->dispatchApprovedNotificationAfterCommit($withdrawal, isAutomated: true);
+
+            return $withdrawal->refresh()->load(['approvals.admin', 'processor']);
+        }
+
+        $withdrawal->update([
+            'status' => 'APPROVED_PAID',
+            'processed_by' => $admin->id,
+            'processed_at' => $now,
+            'disbursement_driver' => 'manual',
+        ]);
+
+        $this->auditService->recordAudit(
+            adminId: (int) $admin->id,
+            action: $auditAction,
+            entityType: 'withdrawal_request',
+            entityId: (int) $withdrawal->id,
+            before: $beforeAudit,
+            after: array_merge($afterExtra, [
+                'status' => 'APPROVED_PAID',
+                'disbursement_driver' => 'manual',
+            ]),
+            notes: $auditNote,
+        );
+
+        $this->dispatchApprovedNotificationAfterCommit($withdrawal, isAutomated: false);
+
+        return $withdrawal->refresh()->load(['approvals.admin', 'processor']);
+    }
+
+    private function dispatchApprovedNotificationAfterCommit(WithdrawalRequest $withdrawal, bool $isAutomated = false): void
     {
         $userId = (int) $withdrawal->user_id;
         $wdCode = (string) $withdrawal->withdraw_code;
@@ -291,12 +346,20 @@ class WithdrawalApprovalService
         $accountNumber = (string) $withdrawal->account_number;
         $wdId = (int) $withdrawal->id;
 
-        DB::afterCommit(function () use ($userId, $wdCode, $netPayout, $bankName, $accountNumber, $wdId): void {
+        $title = $isAutomated
+            ? "Penarikan {$wdCode} Disetujui & Diproses Otomatis"
+            : "Penarikan {$wdCode} Disetujui";
+
+        $body = $isAutomated
+            ? 'Dana bersih Rp '.number_format($netPayout, 0, ',', '.')." telah masuk antrean transfer otomatis ke {$bankName} ({$accountNumber})."
+            : 'Dana bersih Rp '.number_format($netPayout, 0, ',', '.')." telah ditransfer ke {$bankName} ({$accountNumber}).";
+
+        DB::afterCommit(function () use ($userId, $title, $body, $wdId): void {
             $this->notificationService->notify(
                 userId: $userId,
                 category: 'withdrawal',
-                title: "Penarikan {$wdCode} Disetujui",
-                body: 'Dana bersih Rp '.number_format($netPayout, 0, ',', '.')." telah ditransfer ke {$bankName} ({$accountNumber}).",
+                title: $title,
+                body: $body,
                 actionUrl: '/seller/wallet',
                 refType: 'withdrawal',
                 refId: $wdId,

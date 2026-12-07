@@ -10,6 +10,12 @@ use Illuminate\Support\Carbon;
 /**
  * @property string $status
  * @property Carbon|null $processed_at
+ * @property string|null $disbursement_driver
+ * @property string|null $disbursement_reference
+ * @property string|null $disbursement_status
+ * @property string|null $disbursement_failure_reason
+ * @property Carbon|null $disbursement_dispatched_at
+ * @property Carbon|null $disbursement_settled_at
  */
 class WithdrawalRequest extends Model
 {
@@ -28,6 +34,12 @@ class WithdrawalRequest extends Model
         'processed_by',
         'rejection_reason',
         'processed_at',
+        'disbursement_driver',
+        'disbursement_reference',
+        'disbursement_status',
+        'disbursement_failure_reason',
+        'disbursement_dispatched_at',
+        'disbursement_settled_at',
     ];
 
     /** @return array<string, string> */
@@ -38,6 +50,8 @@ class WithdrawalRequest extends Model
             'admin_fee' => 'decimal:2',
             'net_payout' => 'decimal:2',
             'processed_at' => 'datetime',
+            'disbursement_dispatched_at' => 'datetime',
+            'disbursement_settled_at' => 'datetime',
         ];
     }
 

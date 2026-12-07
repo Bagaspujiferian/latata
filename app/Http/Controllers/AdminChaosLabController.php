@@ -128,6 +128,13 @@ class AdminChaosLabController extends Controller
                 );
             }
 
+            if ($wd->status === 'APPROVED' && $wd->disbursement_status === 'QUEUED') {
+                return back()->with(
+                    'success',
+                    "Penarikan {$wd->withdraw_code} disetujui & masuk antrean pencairan otomatis ({$wd->disbursement_driver}) sebesar Rp ".number_format((float) $wd->net_payout, 0, ',', '.').'.'
+                );
+            }
+
             return back()->with('success', "Penarikan {$wd->withdraw_code} disetujui & ditandai PAID (Rp ".number_format((float) $wd->net_payout, 0, ',', '.').').');
         } catch (AuthorizationException $e) {
             abort(403, $e->getMessage());

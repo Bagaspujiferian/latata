@@ -89,4 +89,11 @@ return [
         'max_per_target_per_hour' => (int) env('NEXATRADE_OTP_MAX_PER_TARGET_HOUR', 5),
         'max_per_ip_per_hour' => (int) env('NEXATRADE_OTP_MAX_PER_IP_HOUR', 15),
     ],
+
+    'disbursement' => [
+        'driver' => env('NEXATRADE_DISBURSEMENT_DRIVER', 'manual'),
+        'iris_base_url' => env('NEXATRADE_IRIS_BASE_URL', 'https://app.sandbox.midtrans.com/iris/api/v1'),
+        'iris_creator_key' => env('NEXATRADE_IRIS_CREATOR_KEY'),
+        'iris_webhook_secret' => env('NEXATRADE_IRIS_WEBHOOK_SECRET'),
+    ],
 ];

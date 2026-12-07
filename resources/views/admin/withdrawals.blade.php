@@ -45,6 +45,14 @@
                                             DUAL-APPROVAL (MAKER-CHECKER)
                                         </span>
                                     @endif
+                                    @if($wd->disbursement_status)
+                                        <span class="px-2 py-0.5 rounded bg-[#F8FAFC] border border-[#CBD5E1] text-[#334155] text-[10px] font-bold font-mono-tabular">
+                                            PAYOUT: {{ strtoupper($wd->disbursement_driver ?? 'auto') }} &middot; {{ $wd->disbursement_status }}
+                                            @if($wd->disbursement_reference)
+                                                ({{ $wd->disbursement_reference }})
+                                            @endif
+                                        </span>
+                                    @endif
                                     <span class="text-[#6B7280]">{{ $wd->created_at?->format('d M Y H:i') }} WIB</span>
                                 </div>
 
