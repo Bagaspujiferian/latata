@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Contracts\DatabaseDumperInterface;
 use App\Contracts\DisbursementGatewayInterface;
 use App\Contracts\WhatsAppGatewayInterface;
 use App\Models\CartItem;
@@ -11,6 +12,7 @@ use App\Models\SellerKycVerification;
 use App\Models\User;
 use App\Models\WarrantyClaim;
 use App\Models\WithdrawalRequest;
+use App\Services\Backup\MySqlDatabaseDumper;
 use App\Services\ConversationService;
 use App\Services\Gateways\FonnteWhatsAppGateway;
 use App\Services\Gateways\LogWhatsAppGateway;
@@ -48,6 +50,8 @@ class AppServiceProvider extends ServiceProvider
                 default => $app->make(MockDisbursementGateway::class),
             };
         });
+
+        $this->app->bind(DatabaseDumperInterface::class, MySqlDatabaseDumper::class);
     }
 
     public function boot(): void

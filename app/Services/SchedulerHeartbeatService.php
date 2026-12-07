@@ -15,7 +15,7 @@ class SchedulerHeartbeatService
     /**
      * Registry of all scheduled background workers from routes/console.php.
      *
-     * @var array<string, array{display_name: string, expected_interval_minutes: int}>
+     * @var array<string, array{display_name: string, expected_interval_minutes: int, stale_after_minutes?: int}>
      */
     public const REGISTERED_WORKERS = [
         'nexatrade:sweep-expired' => [
@@ -41,6 +41,11 @@ class SchedulerHeartbeatService
         'nexatrade:monitor-ops' => [
             'display_name' => 'Proactive Operational Health & Alert Monitor',
             'expected_interval_minutes' => 5,
+        ],
+        'nexatrade:backup-db' => [
+            'display_name' => 'Encrypted Off-Site Database Backup (AES-256-GCM)',
+            'expected_interval_minutes' => 1440,
+            'stale_after_minutes' => 1560,
         ],
     ];
 
@@ -140,8 +145,13 @@ class SchedulerHeartbeatService
             return WorkerHealthStatus::NEVER_RUN;
         }
 
+        $registeredMeta = self::REGISTERED_WORKERS[(string) $heartbeat->command_name] ?? null;
+        $staleThresholdMinutes = isset($registeredMeta['stale_after_minutes'])
+            ? (int) $registeredMeta['stale_after_minutes']
+            : ($expectedInterval * 2);
+
         $elapsedMinutes = $heartbeat->last_finished_at->diffInMinutes($referenceNow);
-        if ($elapsedMinutes > ($expectedInterval * 2)) {
+        if ($elapsedMinutes > $staleThresholdMinutes) {
             return WorkerHealthStatus::STALE;
         }
 

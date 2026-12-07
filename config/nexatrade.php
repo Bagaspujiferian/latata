@@ -96,4 +96,12 @@ return [
         'iris_creator_key' => env('NEXATRADE_IRIS_CREATOR_KEY'),
         'iris_webhook_secret' => env('NEXATRADE_IRIS_WEBHOOK_SECRET'),
     ],
+
+    'backup' => [
+        'disk' => env('NEXATRADE_BACKUP_DISK', 'local'),
+        'directory' => env('NEXATRADE_BACKUP_DIR', 'backups/database'),
+        'encryption_key' => env('NEXATRADE_BACKUP_ENCRYPTION_KEY'),
+        'retention_days' => (int) env('NEXATRADE_BACKUP_RETENTION_DAYS', 14),
+        'mysqldump_binary' => env('NEXATRADE_MYSQLDUMP_BINARY', 'mysqldump'),
+    ],
 ];
